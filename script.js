@@ -2,6 +2,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
 
 (()=>{
 const MOB=matchMedia('(pointer:coarse)').matches||innerWidth<700;
+const RM=(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)||0;
 const P=[
 {k:'HAKKIMDA',t:'CV & Profil',s:'Eğitim · Deneyim · Teknolojiler',c:'#ffb347',ic:0,cta:'Profili görüntüle'},
 {k:'CANLI DEMO',t:'Çalışan Projeler',s:'Canlı demolar ve proje detayları',c:'#7dd3fc',ic:1,live:1,cta:'Projeleri incele'},
@@ -38,12 +39,15 @@ $('nav').innerHTML=P.map((p,i)=>`<button data-go="${i}">${p.t}</button>`).join('
 if(!window.THREE||!window.gsap){document.body.className='nogl';$('pc').innerHTML=PG.join('<hr>');return}
 const cv=$('c');let R;
 try{R=new THREE.WebGLRenderer({canvas:cv,powerPreference:'high-performance'})}catch(e){document.body.className='nogl';$('pc').innerHTML=PG.join('<hr>');return}
-const pixelRatio=()=>{const d=window.devicePixelRatio||1;return MOB?d:Math.max(d,2)};
+const DPR=window.devicePixelRatio||1,PR=MOB||RM?1:Math.min(DPR,1.75);
 let asp=1;
 let bounds={left:0,top:0,width:0,height:0};
-const rs=()=>{if(!cv.clientWidth||!cv.clientHeight)return;R.setPixelRatio(pixelRatio());R.setSize(cv.clientWidth,cv.clientHeight,false);asp=cv.clientWidth/cv.clientHeight;const r=cv.getBoundingClientRect();bounds={left:r.left,top:r.top,width:r.width,height:r.height}};rs();
+const rs=()=>{if(!cv.clientWidth||!cv.clientHeight)return;R.setPixelRatio(PR);R.setSize(cv.clientWidth,cv.clientHeight,false);asp=cv.clientWidth/cv.clientHeight;const r=cv.getBoundingClientRect();bounds={left:r.left,top:r.top,width:r.width,height:r.height}};rs();
 const referenceHeight=Math.max(cv.clientHeight,1);
-addEventListener('resize',rs,{passive:true});
+/* Performans: resize sırasında ardışık rs() çağrılarını tek kareye indir (layout thrash engellenir) */
+let rzT=0;
+const oRz=()=>{rzT=0;rs()};
+addEventListener('resize',()=>{if(!rzT)rzT=requestAnimationFrame(oRz)},{passive:true});
 
 const VS='varying vec2 vUv;void main(){vUv=position.xy;gl_Position=vec4(position.xy,0.,1.);}';
 const FS=`varying vec2 vUv;uniform vec3 uCam;uniform mat3 uRot;uniform float uT,uAsp,uTan;
@@ -156,7 +160,7 @@ const A=P.map((_,i)=>.4+i*1.25),Y=[1.6,-1.4,1.8];
 const BP=A.map((a,i)=>new THREE.Vector3(17*Math.cos(a),Y[i],17*Math.sin(a)));
 const PM=[];
 const build=()=>P.forEach((p,i)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(6.4,3.6,72,40),new THREE.ShaderMaterial({uniforms:{map:{value:tex(p)},uA:{value:1},uH:{value:0},uCap:{value:0}},vertexShader:PV,fragmentShader:PF,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
-m.userData={i,cap:0,fz:0,p:new THREE.Vector3(),q:new THREE.Quaternion()};m.position.copy(BP[i]);sc.add(m);PM.push(m)});
+m.frustumCulled=false;m.userData={i,cap:0,fz:0,p:new THREE.Vector3(),q:new THREE.Quaternion()};m.position.copy(BP[i]);sc.add(m);PM.push(m)});
 
 const cl=(x,a=0,b=1)=>Math.min(Math.max(x,a),b),E=x=>x*x*(3-2*x),N=P.length;
 const S={t:0},B={g:new THREE.Vector3(),R:30,a:0,y:5,idx:0,dw:1},tmp=new THREE.Vector3(),KK={v:0};
@@ -166,8 +170,20 @@ B.a=A[i]+(A[i+1]-A[i])*e+(pt?.12:.55);B.R=31-7*dw+14*k0+(pt?6:0);B.y=6-3.4*dw+4*
 B.g.copy(BP[i]).lerp(BP[i+1],e).multiplyScalar(.5*dw*(1-k0));B.dw=dw;B.idx=i+(e>.5?1:0)}
 
 gsap.registerPlugin(ScrollTrigger);ScrollTrigger.config({ignoreMobileResize:true});
+
+/* Performans: Yumuşatıcı — akıcı, yağ gibi kaydırma. Dokunmatikte native kalır (syncTouch kapalı). */
+const SM=!MOB&&!RM&&typeof Lenis==='function';
+let len=null;
+const jump=y=>{if(len)len.scrollTo(y,{immediate:!0,force:!0});else scrollTo(0,y)};
+/* Ağır sekanslarda (detay geçişi / geri dönüş) kaydırmayı bırak */
+const lock=v=>{if(!len)return;if(v){len.stop()}else{len.start();len.resize()}};
 ScrollTrigger.create({trigger:'#sp',start:'top top',end:'bottom bottom',onUpdate:s=>{S.t=s.progress},onRefresh:s=>{S.t=s.progress}});
 gsap.to('#hero',{opacity:0,y:-40,ease:'none',scrollTrigger:{trigger:'#sp',start:'top top',end:'+=70%',scrub:true}});
+if(SM){
+len=new Lenis({lerp:.075,smoothWheel:!0,wheelMultiplier:1,touchMultiplier:1,overscroll:!1,anchors:!1,autoRaf:!1,prevent:n=>!!(n.closest&&n.closest('[data-lenis-prevent]'))});
+len.on('scroll',ScrollTrigger.update);
+try{gsap.ticker.lagSmoothing(0)}catch(e){}
+}
 
 const cap=$('cap'),railI=document.querySelector('#rail i'),end=$('end'),pg=$('pg'),pc=$('pc'),fl=$('fl'),vg=$('vg'),sw=$('sw');
 let tx=0,ty=0,px=0,py=0,K=0,clk=-1,clkT=0,po=0,ex=0,cur=0,Dp=0,T=0,last=performance.now(),cs='',hov=-1,hoverElapsed=0;
@@ -179,11 +195,11 @@ function show(i){const c=P[i].c,n=(i+1)%N,v=(i+N-1)%N;
 pg.style.setProperty('--pa',c);pg.style.setProperty('--pb',c+'22');pg.style.setProperty('--pc',c+'55');
 pc.innerHTML=`<div class="ph"><span class="pi">${IC(i)}</span><span class="pk">${P[i].k}</span><span class="pn">0${i+1} / 0${N}</span></div>${PG[i]}<hr><div class="row ft">${GO(v,'← '+P[v].t)}${GO(n,P[n].t+' →')}</div>`;
 pg.scrollTop=0;pg.className='on'}
-function go(i){clk=i;clkT=cur;gsap.killTweensOf(KK);
+function go(i){clk=i;clkT=cur;gsap.killTweensOf(KK);lock(1);
 gsap.to(KK,{v:1,duration:4.2,ease:'power2.in',onUpdate(){K=KK.v;if(K>.93&&!po){po=1;show(i)}}})}
-function reset(){gsap.killTweensOf(KK);scrollTo(0,0);S.t=0;cur=0;K=0;KK.v=0;Dp=0;clk=-1;ex=0;end.style.opacity=0;end.style.pointerEvents='none';gsap.set('#hero',{opacity:1,y:0})}
-function shut(){if(!po)return;po=0;pg.className='';gsap.killTweensOf([KK,'#hero div']);scrollTo(0,0);S.t=0;cur=0;clkT=0;ex=1;gsap.set('#hero div',{opacity:0});
-gsap.to(KK,{v:0,duration:2.8,delay:.45,ease:'power3.out',onUpdate(){K=KK.v},onComplete(){clk=-1;ex=0;resume()}});
+const reset=()=>{gsap.killTweensOf(KK);jump(0);S.t=0;cur=0;K=0;KK.v=0;Dp=0;clk=-1;ex=0;end.style.opacity=0;end.style.pointerEvents='none';gsap.set('#hero',{opacity:1,y:0})}
+function shut(){if(!po)return;po=0;pg.className='';gsap.killTweensOf([KK,'#hero div']);jump(0);S.t=0;cur=0;clkT=0;ex=1;gsap.set('#hero div',{opacity:0});
+gsap.to(KK,{v:0,duration:2.8,delay:.45,ease:'power3.out',onUpdate(){K=KK.v},onComplete(){clk=-1;ex=0;lock(0);resume()}});
 gsap.fromTo('#hero div',{opacity:0,y:30,scale:.96},{opacity:1,y:0,scale:1,duration:1.4,delay:1.5,ease:'power2.out'})}
 addEventListener('pointermove',e=>{setM(e);tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5},{passive:true});
 addEventListener('pointerdown',e=>{setM(e);dn=[e.clientX,e.clientY]});
@@ -192,13 +208,14 @@ addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-g
 addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
 $('up').onclick=reset;$('bk').onclick=shut;
 
-const resume=full=>{last=performance.now();hoverElapsed=0;
+const resume=full=>{last=performance.now();hoverElapsed=0;if(len)len.resize();
 if(full){rs();PM.forEach((m,i)=>{const u=m.material.uniforms,o=u.map.value;u.map.value=tex(P[i]);o.dispose()})}};
 addEventListener('pageshow',e=>{if(e.persisted)resume(1)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
 cv.addEventListener('webglcontextrestored',()=>resume(1));
 
 function loop(now){
+if(len)len.raf(now);
 if(po){last=now;requestAnimationFrame(loop);return}
 const raw=(now-last)/1e3,dt=Math.min(raw,.1);last=now;T+=dt;hoverElapsed+=dt;
 cur+=(S.t-cur)*(1-Math.exp(-dt*5));

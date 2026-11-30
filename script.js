@@ -42,6 +42,7 @@ const pixelRatio=()=>{const d=window.devicePixelRatio||1;return MOB?d:Math.max(d
 let asp=1;
 let bounds={left:0,top:0,width:0,height:0};
 const rs=()=>{if(!cv.clientWidth||!cv.clientHeight)return;R.setPixelRatio(pixelRatio());R.setSize(cv.clientWidth,cv.clientHeight,false);asp=cv.clientWidth/cv.clientHeight;const r=cv.getBoundingClientRect();bounds={left:r.left,top:r.top,width:r.width,height:r.height}};rs();
+const referenceHeight=Math.max(cv.clientHeight,1);
 addEventListener('resize',rs,{passive:true});
 
 const VS='varying vec2 vUv;void main(){vUv=position.xy;gl_Position=vec4(position.xy,0.,1.);}';
@@ -204,8 +205,8 @@ cur+=(S.t-cur)*(1-Math.exp(-dt*5));
 const ds=cl((cur-.66)/.26),D=clk>=0?K:ds;
 base(clk>=0?clkT:cur);px+=(tx-px)*.04;py+=(ty-py)*.04;B.a+=(Math.sin(T*.13)*.04+px*.06)*(1-D);B.y+=(Math.sin(T*.17)*.25-py*.5)*(1-D);
 const R0=B.R,Rn=R0*Math.exp(Math.log(.5/R0)*Math.pow(D,1.6)),a=B.a+9*D*D,y=(B.y+(.45*R0-B.y)*E(D))*Rn/R0;
-cam.position.set(Rn*Math.cos(a),y,Rn*Math.sin(a));const sh=D*D*D*.004;cam.position.x+=Math.sin(T*3.1)*sh;cam.position.y+=Math.sin(T*4.3+1.2)*sh;cam.lookAt(tmp.copy(B.g).multiplyScalar(1-D));cam.rotateZ(D*D*1.8);
-cam.aspect=asp;cam.fov=(asp<1?70:50)+44*D;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+cam.position.set(Rn*Math.cos(a),y,Rn*Math.sin(a));const sh=D*D*D*.004;cam.position.x+=Math.sin(T*3.1)*sh;cam.position.y+=Math.sin(T*4.3+1.2)*sh;cam.lookAt(tmp.copy(B.g).multiplyScalar(1-D));cam.rotateZ(D*D*.08);
+cam.aspect=asp;const baseFov=(asp<1?70:50)+44*D;cam.fov=2*Math.atan(Math.tan(baseFov*Math.PI/360)*cv.clientHeight/referenceHeight)*180/Math.PI;cam.updateProjectionMatrix();cam.updateMatrixWorld();
 if((Dp-.86)*(D-.86)<0){gsap.fromTo(fl,{opacity:ex?1:.6},{opacity:0,duration:ex?1.5:.7,ease:'power2.out'});if(ex)gsap.fromTo(sw,{scale:0,opacity:1},{scale:12,opacity:0,duration:1.7,ease:'power2.out'})}Dp=D;
 const u=bhM.uniforms;u.uCam.value.copy(cam.position);u.uRot.value.setFromMatrix4(cam.matrixWorld);u.uT.value=T;u.uAsp.value=asp;u.uTan.value=Math.tan(cam.fov*Math.PI/360);
 if(!MOB&&hoverElapsed>=1/30){hoverElapsed=0;const h=pick();hov=h?h.object.userData.i:-1;cv.style.cursor=hov>=0&&canClick()?'pointer':''}

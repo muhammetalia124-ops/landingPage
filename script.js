@@ -38,10 +38,11 @@ $('nav').innerHTML=P.map((p,i)=>`<button data-go="${i}">${p.t}</button>`).join('
 if(!window.THREE||!window.gsap){document.body.className='nogl';$('pc').innerHTML=PG.join('<hr>');return}
 const cv=$('c');let R;
 try{R=new THREE.WebGLRenderer({canvas:cv,powerPreference:'high-performance'})}catch(e){document.body.className='nogl';$('pc').innerHTML=PG.join('<hr>');return}
-const maxPr=()=>{const d=window.devicePixelRatio||1;return MOB?Math.min(d,2):Math.min(Math.max(d,2),Math.sqrt(8.3e6/(cv.clientWidth*cv.clientHeight)))};
-let pr=maxPr(),asp=1;
-const rs=()=>{if(!cv.clientWidth||!cv.clientHeight)return;pr=Math.min(pr,maxPr());R.setPixelRatio(pr);R.setSize(cv.clientWidth,cv.clientHeight,false);asp=cv.clientWidth/cv.clientHeight};rs();
-let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lw){lw=innerWidth;rs()}});
+const pixelRatio=()=>{const d=window.devicePixelRatio||1;return MOB?d:Math.max(d,2)};
+let asp=1;
+let bounds={left:0,top:0,width:0,height:0};
+const rs=()=>{if(!cv.clientWidth||!cv.clientHeight)return;R.setPixelRatio(pixelRatio());R.setSize(cv.clientWidth,cv.clientHeight,false);asp=cv.clientWidth/cv.clientHeight;const r=cv.getBoundingClientRect();bounds={left:r.left,top:r.top,width:r.width,height:r.height}};rs();
+addEventListener('resize',rs,{passive:true});
 
 const VS='varying vec2 vUv;void main(){vUv=position.xy;gl_Position=vec4(position.xy,0.,1.);}';
 const FS=`varying vec2 vUv;uniform vec3 uCam;uniform mat3 uRot;uniform float uT,uAsp,uTan;
@@ -105,7 +106,7 @@ col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
 col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.22);
 col=pow(clamp(col,0.,1.),vec3(.86))*(1.-.1*dot(vUv,vUv));
 gl_FragColor=vec4(col+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.);}`;
-const bhM=new THREE.ShaderMaterial({uniforms:{uCam:{value:new THREE.Vector3()},uRot:{value:new THREE.Matrix3()},uT:{value:0},uAsp:{value:1},uTan:{value:.47}},vertexShader:VS,fragmentShader:MOB?FS.replace('i<130;','i<90;').replace('.055*r','.075*r'):FS,depthTest:false,depthWrite:false,extensions:{derivatives:true}});
+const bhM=new THREE.ShaderMaterial({uniforms:{uCam:{value:new THREE.Vector3()},uRot:{value:new THREE.Matrix3()},uT:{value:0},uAsp:{value:1},uTan:{value:.47}},vertexShader:VS,fragmentShader:FS,depthTest:false,depthWrite:false,extensions:{derivatives:true}});
 const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.1,400);
 const bh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),bhM);bh.frustumCulled=false;bh.renderOrder=-1;sc.add(bh);
 
@@ -168,10 +169,10 @@ ScrollTrigger.create({trigger:'#sp',start:'top top',end:'bottom bottom',onUpdate
 gsap.to('#hero',{opacity:0,y:-40,ease:'none',scrollTrigger:{trigger:'#sp',start:'top top',end:'+=70%',scrub:true}});
 
 const cap=$('cap'),railI=document.querySelector('#rail i'),end=$('end'),pg=$('pg'),pc=$('pc'),fl=$('fl'),vg=$('vg'),sw=$('sw');
-let tx=0,ty=0,px=0,py=0,K=0,clk=-1,clkT=0,po=0,ex=0,cur=0,Dp=0,T=0,last=performance.now(),acc=0,fc=0,cs='',hov=-1,wu=0,slow=0;
-const rc=new THREE.Raycaster(),mv=new THREE.Vector2(9,9);let dn=null;
-const setM=e=>{const r=cv.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1)};
-const pick=()=>{rc.setFromCamera(mv,cam);return rc.intersectObjects(PM.filter(m=>m.visible&&m.userData.cap<.01))[0]};
+let tx=0,ty=0,px=0,py=0,K=0,clk=-1,clkT=0,po=0,ex=0,cur=0,Dp=0,T=0,last=performance.now(),cs='',hov=-1,hoverElapsed=0;
+const rc=new THREE.Raycaster(),mv=new THREE.Vector2(9,9),hits=[];let dn=null;
+const setM=e=>{if(!bounds.width||!bounds.height)return;mv.set((e.clientX-bounds.left)/bounds.width*2-1,-(e.clientY-bounds.top)/bounds.height*2+1)};
+const pick=()=>{rc.setFromCamera(mv,cam);hits.length=0;rc.intersectObjects(PM,false,hits);return hits.find(h=>h.object.visible&&h.object.userData.cap<.01)};
 const canClick=()=>clk<0&&!po&&cl((cur-.66)/.26)<.05;
 function show(i){const c=P[i].c,n=(i+1)%N,v=(i+N-1)%N;
 pg.style.setProperty('--pa',c);pg.style.setProperty('--pb',c+'22');pg.style.setProperty('--pc',c+'55');
@@ -183,30 +184,31 @@ function reset(){gsap.killTweensOf(KK);scrollTo(0,0);S.t=0;cur=0;K=0;KK.v=0;Dp=0
 function shut(){if(!po)return;po=0;pg.className='';gsap.killTweensOf([KK,'#hero div']);scrollTo(0,0);S.t=0;cur=0;clkT=0;ex=1;gsap.set('#hero div',{opacity:0});
 gsap.to(KK,{v:0,duration:2.8,delay:.45,ease:'power3.out',onUpdate(){K=KK.v},onComplete(){clk=-1;ex=0;resume()}});
 gsap.fromTo('#hero div',{opacity:0,y:30,scale:.96},{opacity:1,y:0,scale:1,duration:1.4,delay:1.5,ease:'power2.out'})}
-addEventListener('pointermove',e=>{setM(e);tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5});
+addEventListener('pointermove',e=>{setM(e);tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5},{passive:true});
 addEventListener('pointerdown',e=>{setM(e);dn=[e.clientX,e.clientY]});
 addEventListener('pointerup',e=>{if(dn&&e.target===cv&&canClick()&&Math.hypot(e.clientX-dn[0],e.clientY-dn[1])<10){setM(e);const h=pick();if(h)go(h.object.userData.i)}dn=null});
 addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-go]');if(!b)return;const g=b.dataset.go;if(g==='h')shut();else if(po)show(+g);else if(canClick())go(+g)});
 addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
 $('up').onclick=reset;$('bk').onclick=shut;
 
-const resume=full=>{last=performance.now();acc=fc=slow=0;wu=T+2.5;
-if(full){lw=innerWidth;pr=maxPr();rs();PM.forEach((m,i)=>{const u=m.material.uniforms,o=u.map.value;u.map.value=tex(P[i]);o.dispose()})}};
+const resume=full=>{last=performance.now();hoverElapsed=0;
+if(full){rs();PM.forEach((m,i)=>{const u=m.material.uniforms,o=u.map.value;u.map.value=tex(P[i]);o.dispose()})}};
 addEventListener('pageshow',e=>{if(e.persisted)resume(1)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
 cv.addEventListener('webglcontextrestored',()=>resume(1));
 
 function loop(now){
-const raw=(now-last)/1e3,dt=Math.min(raw,.1);last=now;T+=dt;
+if(po){last=now;requestAnimationFrame(loop);return}
+const raw=(now-last)/1e3,dt=Math.min(raw,.1);last=now;T+=dt;hoverElapsed+=dt;
 cur+=(S.t-cur)*(1-Math.exp(-dt*5));
 const ds=cl((cur-.66)/.26),D=clk>=0?K:ds;
 base(clk>=0?clkT:cur);px+=(tx-px)*.04;py+=(ty-py)*.04;B.a+=(Math.sin(T*.13)*.04+px*.06)*(1-D);B.y+=(Math.sin(T*.17)*.25-py*.5)*(1-D);
 const R0=B.R,Rn=R0*Math.exp(Math.log(.5/R0)*Math.pow(D,1.6)),a=B.a+9*D*D,y=(B.y+(.45*R0-B.y)*E(D))*Rn/R0;
-cam.position.set(Rn*Math.cos(a),y,Rn*Math.sin(a));const sh=D*D*D*.14;cam.position.x+=Math.sin(T*53)*sh;cam.position.y+=Math.cos(T*61)*sh;cam.lookAt(tmp.copy(B.g).multiplyScalar(1-D));cam.rotateZ(D*D*1.8);
+cam.position.set(Rn*Math.cos(a),y,Rn*Math.sin(a));const sh=D*D*D*.004;cam.position.x+=Math.sin(T*3.1)*sh;cam.position.y+=Math.sin(T*4.3+1.2)*sh;cam.lookAt(tmp.copy(B.g).multiplyScalar(1-D));cam.rotateZ(D*D*1.8);
 cam.aspect=asp;cam.fov=(asp<1?70:50)+44*D;cam.updateProjectionMatrix();cam.updateMatrixWorld();
 if((Dp-.86)*(D-.86)<0){gsap.fromTo(fl,{opacity:ex?1:.6},{opacity:0,duration:ex?1.5:.7,ease:'power2.out'});if(ex)gsap.fromTo(sw,{scale:0,opacity:1},{scale:12,opacity:0,duration:1.7,ease:'power2.out'})}Dp=D;
 const u=bhM.uniforms;u.uCam.value.copy(cam.position);u.uRot.value.setFromMatrix4(cam.matrixWorld);u.uT.value=T;u.uAsp.value=asp;u.uTan.value=Math.tan(cam.fov*Math.PI/360);
-if(!MOB){const h=pick();hov=h?h.object.userData.i:-1;cv.style.cursor=hov>=0&&canClick()?'pointer':''}
+if(!MOB&&hoverElapsed>=1/30){hoverElapsed=0;const h=pick();hov=h?h.object.userData.i:-1;cv.style.cursor=hov>=0&&canClick()?'pointer':''}
 const PS=asp<1?.85:1;
 PM.forEach((m,i)=>{const w=m.userData,q=m.material.uniforms;
 const c=ex?0:E(clk>=0?(i>=clk?cl((D-.12*(i-clk))/.55):0):cl((D-.12*i)/.55)),al=ex?cl((.4-K)/.4):((clk>=0&&i<clk)?1-cl(D*4):1)*(1-cl((D-.78)/.1));
@@ -218,8 +220,7 @@ const c2=(clk<0&&ds<.01&&cur>.08&&B.dw>.6)?`0${B.idx+1} / 0${N} — ${P[B.idx].t
 if(c2!==cs){cap.textContent=c2;cs=c2}
 railI.style.transform=`scaleY(${cl(cur)})`;vg.style.opacity=cl(D*1.4-.15);
 const eo=clk>=0?0:cl((cur-.93)/.05);end.style.opacity=eo;end.style.pointerEvents=eo>.5?'auto':'none';
-if(!po){if(Rn<1)R.clear();else R.render(sc,cam)}
-if(!po&&clk<0&&!ex&&T>2.5){if(T<wu||raw>.25){acc=0;fc=0;slow=0}else{acc+=raw;fc++}if(fc>=30){const av=acc/fc;acc=0;fc=0;if(av>.022&&pr>.6){if(++slow>=(av>.05?1:2)){slow=0;pr=Math.max(.6,pr*Math.sqrt(.0185/av));rs()}}else slow=0}}
+if(Rn<1)R.clear();else R.render(sc,cam)
 requestAnimationFrame(loop)}
 Promise.race([document.fonts?document.fonts.load('600 40px "Space Grotesk"'):0,new Promise(r=>setTimeout(r,1500))]).catch(()=>{}).then(()=>{build();requestAnimationFrame(loop)});
 })();
